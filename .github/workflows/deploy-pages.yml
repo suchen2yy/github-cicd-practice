@@ -1,0 +1,62 @@
+name: Weekly listening room
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: weekly-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    name: Hello World CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Hello World and check the source
+        run: |
+          echo "Hello World!"
+          date -u
+          git log -1 --oneline
+          ls -1
+          test -s dist/index.html
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Install, lint, test and build
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm test
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weekly-site
+          path: site/
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: error
+  deploy-to-pages:
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      pages: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v5
+        with:
+          name: weekly-site
+          path: site
+      - name: Update gh-pages and request publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/publish.sh
