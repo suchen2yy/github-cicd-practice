@@ -48,6 +48,17 @@ for _ in {1..36}; do
       jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' "$RUNNER_TEMP/live.json" >/dev/null; then
     echo "Verified $public_url $GITHUB_SHA"
     cat "$RUNNER_TEMP/live.json"
+    {
+      echo '### 已从公网确认版本'
+      echo
+      echo "[首页]($public_url) · [版本文件](${public_url}version.json) · [发布分支]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/gh-pages)"
+      echo
+      echo '```text'
+      echo "Source    $GITHUB_SHA"
+      echo "gh-pages  $revision"
+      jq -r '.session + " · v" + .version' "$RUNNER_TEMP/live.json"
+      echo '```'
+    } >> "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
   sleep 4

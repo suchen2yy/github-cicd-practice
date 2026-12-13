@@ -30,12 +30,22 @@ jobs:
         with:
           node-version: '22'
       - name: Install, lint, test and build
+        shell: bash
         run: |
+          set -euo pipefail
           npm ci --no-audit --no-fund
           npm run lint
-          npm test
+          npm test | tee "$RUNNER_TEMP/tests.log"
           npm run build
-      - uses: actions/upload-artifact@v4
+          {
+            echo '### 静态首页校验'
+            echo
+            echo '```text'
+            git log -1 --oneline
+            grep -E '^# (tests|pass|fail) ' "$RUNNER_TEMP/tests.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
         with:
           name: weekly-site
           path: site/
@@ -53,7 +63,7 @@ jobs:
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: weekly-site
           path: site
