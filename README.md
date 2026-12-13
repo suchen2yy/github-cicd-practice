@@ -8,7 +8,7 @@
 
 1. `Hello World CI` 输出提交号、日期和目录，检查 `dist/index.html` 是否存在，并用 Node.js 22 运行语法检查和测试。
 2. `ci/validate.mjs` 对照 `release.json` 检查标题、文案、版本和前端链接。构建只打包首页、版本文件与 `.nojekyll`。
-3. `main` 分支通过检查后，`deploy-to-pages` 把制品写到 `gh-pages` 根目录并向 Pages 请求构建。拉取请求只执行检查。
+3. `main` 分支通过检查后，`deploy-to-pages` 把制品写到 `gh-pages` 根目录。若 GitHub 已为新提交安排构建，工作流会等待该次发布。否则会请求构建。发布后会从公网读回提交号。拉取请求只执行检查。
 4. 在[版本文件](https://suchen2yy.github.io/github-cicd-practice/version.json)中查看完整的源码提交号，与首页页脚及 Actions 记录核对。
 
 ## 本地验证

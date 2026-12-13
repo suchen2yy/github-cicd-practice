@@ -20,10 +20,37 @@ git cat-file -e "$tree:version.json"
 revision="$(git commit-tree "$tree" "${parent[@]}" -m "Publish weekly edition from ${GITHUB_SHA:0:7}")"
 git push origin "$revision:refs/heads/gh-pages"
 echo "gh-pages $revision <- $GITHUB_SHA"
-# A push made with the workflow token alone does not start a Pages build.
-if gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.source | .branch + .path' > "$RUNNER_TEMP/source" 2>/dev/null; then
-  test "$(cat "$RUNNER_TEMP/source")" = 'gh-pages/'
-  gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.status'
-else
+# Set the source once after the initial creation of gh-pages.
+if [[ ${#parent[@]} == 0 ]] && ! gh api "repos/$GITHUB_REPOSITORY/pages" --silent 2>/dev/null; then
   echo 'gh-pages is ready. Set Pages source to gh-pages / (root) once.'
+  exit 0
 fi
+config="$(gh api "repos/$GITHUB_REPOSITORY/pages")"
+test "$(jq -r '.source.branch + .source.path' <<< "$config")" = 'gh-pages/'
+public_url="$(jq -r '.html_url' <<< "$config")"
+# Some pushes already have a Pages run. Do not replace a matching native build.
+build=''
+for _ in {1..5}; do
+  sleep 3
+  build="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=gh-pages&head_sha=$revision&per_page=10" \
+    --jq '[.workflow_runs[] | select(.path=="dynamic/pages/pages-build-deployment" and .conclusion!="cancelled")] | .[0].html_url // empty')"
+  if [[ -n "$build" ]]; then break; fi
+done
+if [[ -n "$build" ]]; then
+  echo "Existing Pages run $build"
+else
+  echo 'No matching Pages run. Requesting a build.'
+  gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.status'
+fi
+# A successful push alone is insufficient: read back the public data.
+for _ in {1..36}; do
+  if curl -fsS --max-time 6 "${public_url}version.json?rev=$GITHUB_SHA" -o "$RUNNER_TEMP/live.json" &&
+      jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' "$RUNNER_TEMP/live.json" >/dev/null; then
+    echo "Verified $public_url $GITHUB_SHA"
+    cat "$RUNNER_TEMP/live.json"
+    exit 0
+  fi
+  sleep 4
+done
+echo 'The published revision did not match this push in time.' >&2
+exit 1
